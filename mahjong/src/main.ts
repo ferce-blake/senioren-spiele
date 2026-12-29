@@ -48,20 +48,37 @@ const FACES = ['🍎', '🍋', '🍇', '🥕', '🌲', '🐟', '🌻', '⭐', '�
 
 // ---------- Zustand ----------
 const SAVE_KEY = 'mahjong-v1';
+const TRAY_SIZE = 5;
 let layout = 0;
 let POS: P[] = LAYOUTS[0].pos;
-let faces: number[] = []; // -1 = abgeräumt
+let faces: number[] = []; // Bild auf dem Brett, -1 = nicht (mehr) auf dem Brett
+type TrayItem = { pos: number; face: number };
+let tray: TrayItem[] = []; // Sammelleiste oben
 let hist: string[] = [];
-let sel = -1;
-let hintPair: number[] = [];
+let hint: number[] = []; // hervorgehobene Steine auf dem Brett
+let hintSlot = -1; // hervorgehobener Platz in der Leiste
 let busy = false;
+let fast = false; // nur für automatische Tests (DEV)
 
-const encFaces = (f: number[]) => f.map((v) => String.fromCharCode(66 + v)).join('');
-const decFaces = (s: string) => [...s].map((c) => c.charCodeAt(0) - 66);
+const enc = (v: number) => String.fromCharCode(66 + v);
+const dec = (c: string) => c.charCodeAt(0) - 66;
+const encFaces = (f: number[]) => f.map(enc).join('');
+const decFaces = (s: string) => [...s].map(dec);
+
+// Ein Spielstand: Brett|Leiste. Alte Stände ohne "|" haben eine leere Leiste.
+function snap(): string {
+  return encFaces(faces) + '|' + tray.map((t) => enc(t.pos) + enc(t.face)).join('');
+}
+function unsnap(s: string): { faces: number[]; tray: TrayItem[] } {
+  const [f, t = ''] = s.split('|');
+  const tr: TrayItem[] = [];
+  for (let k = 0; k + 1 < t.length; k += 2) tr.push({ pos: dec(t[k]), face: dec(t[k + 1]) });
+  return { faces: decFaces(f), tray: tr };
+}
 
 function save() {
   try {
-    localStorage.setItem(SAVE_KEY, JSON.stringify({ layout, faces: encFaces(faces), hist }));
+    localStorage.setItem(SAVE_KEY, JSON.stringify({ layout, faces: snap(), hist }));
   } catch {
     /* egal */
   }
@@ -74,8 +91,10 @@ function load(): boolean {
     const d = JSON.parse(raw);
     layout = d.layout;
     POS = LAYOUTS[layout].pos;
-    faces = decFaces(d.faces);
+    ({ faces, tray } = unsnap(d.faces));
     hist = d.hist ?? [];
+    // Fertig gespielte Runde nicht wieder laden, sondern neu beginnen
+    if (!tray.length && faces.every((f) => f < 0)) return false;
     return faces.length === POS.length;
   } catch {
     return false;
@@ -100,44 +119,56 @@ function isFreeIn(i: number, alive: (j: number) => boolean): boolean {
   }
   return !(left && right);
 }
+const freeOf = (f: number[]) => f.map((_, i) => i).filter((i) => f[i] >= 0 && isFreeIn(i, (j) => f[j] >= 0));
 const isFree = (i: number) => faces[i] >= 0 && isFreeIn(i, (j) => faces[j] >= 0);
 
-function freePairsOf(f: number[]): number[][] {
-  const free = f.map((_, i) => i).filter((i) => f[i] >= 0 && isFreeIn(i, (j) => f[j] >= 0));
-  const res: number[][] = [];
-  for (let a = 0; a < free.length; a++)
-    for (let b = a + 1; b < free.length; b++) if (f[free[a]] === f[free[b]]) res.push([free[a], free[b]]);
-  return res;
-}
-const freePairs = () => freePairsOf(faces);
-
-// Sucht ein Paar, nach dem das Spiel sicher noch aufgeht (Tiefensuche mit Limit).
-// null = keins gefunden; undefined = Suche zu groß, Ergebnis unklar.
-function safePair(): number[] | null | undefined {
+// Sucht den nächsten Stein, nach dem das Spiel sicher aufgeht (Tiefensuche mit Limit).
+// Die Leiste darf dabei nie voll werden. null = keiner; undefined = Suche zu groß.
+function safeTile(): number | null | undefined {
   const seen = new Set<string>();
   let nodes = 0;
   let aborted = false;
-  const solvable = (f: number[]): boolean => {
-    if (f.every((v) => v < 0)) return true;
+
+  const options = (f: number[], tr: number[]) => {
+    const free = freeOf(f);
+    const match: number[] = [];
+    const pair: number[] = [];
+    const other: number[] = [];
+    for (const i of free) {
+      if (tr.includes(f[i])) match.push(i);
+      else if (tr.length >= TRAY_SIZE - 1) continue; // würde die Leiste füllen
+      else if (free.some((j) => j !== i && f[j] === f[i])) pair.push(i);
+      else other.push(i);
+    }
+    return [...match, ...pair, ...other];
+  };
+  const step = (f: number[], tr: number[], i: number) => {
+    const g = f.slice();
+    g[i] = -1;
+    const t = tr.includes(f[i]) ? tr.filter((v) => v !== f[i]) : [...tr, f[i]].sort((a, b) => a - b);
+    return [g, t] as const;
+  };
+  const solvable = (f: number[], tr: number[]): boolean => {
+    if (!tr.length && f.every((v) => v < 0)) return true;
     if (++nodes > 20000) {
       aborted = true;
       return false;
     }
-    const k = f.map((v) => (v < 0 ? '0' : '1')).join('');
+    const k = f.map((v) => (v < 0 ? '0' : '1')).join('') + tr.join(',');
     if (seen.has(k)) return false;
     seen.add(k);
-    for (const [a, b] of freePairsOf(f)) {
-      const g = f.slice();
-      g[a] = g[b] = -1;
-      if (solvable(g)) return true;
+    for (const i of options(f, tr)) {
+      const [g, t] = step(f, tr, i);
+      if (solvable(g, t)) return true;
       if (aborted) return false;
     }
     return false;
   };
-  for (const [a, b] of shuffle(freePairs())) {
-    const g = faces.slice();
-    g[a] = g[b] = -1;
-    if (solvable(g)) return [a, b];
+
+  const tr0 = tray.map((t) => t.face).sort((a, b) => a - b);
+  for (const i of options(faces, tr0)) {
+    const [g, t] = step(faces, tr0, i);
+    if (solvable(g, t)) return i;
     if (aborted) return undefined;
   }
   return null;
@@ -184,86 +215,127 @@ function shuffle<T>(a: T[]): T[] {
 }
 
 // ---------- Aktionen ----------
-function act(fn: () => void) {
-  hist.push(encFaces(faces));
-  if (hist.length > 500) hist.shift();
-  fn();
-  sel = -1;
-  hintPair = [];
-  save();
-  render();
-}
+const clearHint = () => {
+  hint = [];
+  hintSlot = -1;
+};
 
 function onTap(i: number) {
   if (busy || faces[i] < 0) return;
-  hintPair = [];
+  clearHint();
   if (!isFree(i)) {
     shake(i);
     return render();
   }
-  if (sel === i) {
-    sel = -1;
-    return render();
-  }
-  if (sel >= 0 && faces[sel] === faces[i]) {
-    const a = sel;
-    act(() => {
-      faces[a] = -1;
-      faces[i] = -1;
-    });
-    return checkEnd();
-  }
-  sel = i;
+  if (tray.length >= TRAY_SIZE) return trayFull();
+
+  const from = tiles[i].getBoundingClientRect();
+  const face = faces[i];
+  hist.push(snap());
+  if (hist.length > 500) hist.shift();
+  // Neben ein gleiches Bild einsortieren, sonst hinten anhängen
+  const same = tray.findIndex((t) => t.face === face);
+  const at = same >= 0 ? same + 1 : tray.length;
+  tray.splice(at, 0, { pos: i, face });
+  faces[i] = -1;
+  save();
   render();
+  busy = true;
+  flyToSlot(i, from, at, () => {
+    if (same >= 0) {
+      // Paar: kurz aufleuchten lassen, dann verschwinden
+      slotEls[same].classList.add('pop');
+      slotEls[at].classList.add('pop');
+      setTimeout(() => {
+        tray.splice(same, 2);
+        save();
+        render();
+        busy = false;
+        checkEnd();
+      }, fast ? 0 : 280);
+    } else {
+      busy = false;
+      checkEnd();
+    }
+  });
 }
 
 function undo() {
   if (busy || !hist.length) return;
-  faces = decFaces(hist.pop()!);
-  sel = -1;
-  hintPair = [];
+  ({ faces, tray } = unsnap(hist.pop()!));
+  clearHint();
   save();
   render();
 }
 
-// Mischt die restlichen Steine lösbar neu. Geht das nicht (z. B. die letzten
-// Steine liegen übereinander), werden so lange Züge zurückgenommen, bis es geht.
+// Legt die Steine aus der Leiste zurück aufs Brett und mischt alles lösbar neu.
+// Geht das nicht (z. B. die letzten Steine liegen übereinander), werden so lange
+// Züge zurückgenommen, bis es geht.
 function reshuffle() {
+  const before = snap();
+  let back = hist.length;
+  let cur = { faces: faces.slice(), tray: tray.slice() };
   for (;;) {
-    const idx = faces.map((_, i) => i).filter((i) => faces[i] >= 0);
-    const res = assignFaces(idx, idx.map((i) => faces[i]));
-    if (res) return act(() => idx.forEach((i) => (faces[i] = res.get(i)!)));
-    if (!hist.length) return;
-    faces = decFaces(hist.pop()!);
+    const f = cur.faces.slice();
+    for (const t of cur.tray) f[t.pos] = t.face;
+    const idx = f.map((_, i) => i).filter((i) => f[i] >= 0);
+    const res = assignFaces(idx, idx.map((i) => f[i]));
+    if (res) {
+      if (back === hist.length) hist.push(before);
+      else hist.length = back;
+      idx.forEach((i) => (f[i] = res.get(i)!));
+      faces = f;
+      tray = [];
+      clearHint();
+      save();
+      render();
+      return;
+    }
+    if (back === 0) return;
+    back--;
+    cur = unsnap(hist[back]);
   }
 }
 
+function trayFull() {
+  dialog('Die Leiste ist voll.<br>Es passt kein Paar mehr zusammen.', [
+    { label: 'Einen Stein zurück', fn: undo },
+    { label: 'Steine neu mischen', sec: true, fn: reshuffle },
+  ]);
+}
+
 function checkEnd() {
-  const left = faces.filter((f) => f >= 0).length;
-  if (left === 0) return setTimeout(() => askNewGame(true), 400);
-  if (!freePairs().length) {
-    setTimeout(
-      () =>
-        dialog('Es gibt keine passenden Paare mehr.', [
-          { label: 'Steine neu mischen', fn: reshuffle },
-          { label: 'Einen Zug zurück', sec: true, fn: undo },
-        ]),
-      400,
-    );
-  }
+  if (!tray.length && faces.every((f) => f < 0)) return setTimeout(() => askNewGame(true), 300);
+  if (tray.length >= TRAY_SIZE) setTimeout(trayFull, 300);
 }
 
 function showHint() {
   if (busy) return;
-  const pairs = freePairs();
-  if (!pairs.length) return checkEnd();
-  const safe = safePair();
-  if (safe === null) {
-    // Jedes Paar führt in eine Sackgasse: lieber gleich neu mischen
-    return dialog('So geht es nicht mehr ganz auf.<br>Die Steine werden neu gemischt.', [{ label: 'OK, mischen', fn: reshuffle }]);
+  if (!tray.length && faces.every((f) => f < 0)) return askNewGame(true);
+  if (tray.length >= TRAY_SIZE) return trayFull();
+  const next = safeTile();
+  if (next === null) {
+    return dialog('So geht es nicht mehr ganz auf.<br>Die Steine werden neu gemischt.', [
+      { label: 'OK, mischen', fn: reshuffle },
+    ]);
   }
-  hintPair = safe ?? pairs[Math.floor(Math.random() * pairs.length)];
-  sel = -1;
+  clearHint();
+  let i = next;
+  if (i === undefined) {
+    // Suche zu groß: einfache Wahl (erst passend zur Leiste, dann ein freies Paar)
+    const free = freeOf(faces);
+    i =
+      free.find((j) => tray.some((t) => t.face === faces[j])) ??
+      free.find((j) => free.some((k) => k !== j && faces[k] === faces[j])) ??
+      free[0];
+  }
+  hint = [i];
+  hintSlot = tray.findIndex((t) => t.face === faces[i]);
+  if (hintSlot < 0) {
+    // Partner auf dem Brett mit anzeigen, wenn er frei liegt
+    const partner = freeOf(faces).find((j) => j !== i && faces[j] === faces[i]);
+    if (partner !== undefined) hint.push(partner);
+  }
   render();
 }
 
@@ -280,9 +352,9 @@ function newGame(l: number) {
     list,
   )!;
   faces = POS.map((_, i) => res.get(i)!);
+  tray = [];
   hist = [];
-  sel = -1;
-  hintPair = [];
+  clearHint();
   save();
   buildTiles();
   render();
@@ -290,7 +362,7 @@ function newGame(l: number) {
 
 function askNewGame(won = false) {
   if (busy) return;
-  const running = hist.length > 0 && faces.some((f) => f >= 0);
+  const running = hist.length > 0 && (tray.length > 0 || faces.some((f) => f >= 0));
   const text = won
     ? 'Geschafft! 🎉<br>Alle Steine sind weg.<br><br>Noch ein Spiel?'
     : running
@@ -323,8 +395,23 @@ function dialog(html: string, buttons: { label: string; sec?: boolean; fn?: () =
 // ---------- Darstellung ----------
 const board = document.getElementById('board')!;
 const info = document.getElementById('info')!;
+const trayEl = document.getElementById('tray')!;
 let tiles: HTMLDivElement[] = [];
 let shown: number[] = [];
+
+const slotEls: HTMLDivElement[] = Array.from({ length: TRAY_SIZE }, () => {
+  const el = document.createElement('div');
+  el.className = 'slot';
+  el.innerHTML = '<span></span>';
+  trayEl.appendChild(el);
+  return el;
+});
+
+function layoutTray() {
+  const W = trayEl.clientWidth;
+  const sw = Math.min((W - 16 - (TRAY_SIZE - 1) * 8) / TRAY_SIZE, 76);
+  trayEl.style.setProperty('--sw', sw + 'px');
+}
 
 function buildTiles() {
   tiles.forEach((t) => t.remove());
@@ -378,6 +465,42 @@ function layoutTiles() {
   });
 }
 
+// Stein fliegt vom Brett in die Leiste
+function flyToSlot(i: number, from: DOMRect, slot: number, done: () => void) {
+  if (fast) return done();
+  const target = slotEls[slot];
+  const to = target.getBoundingClientRect();
+  target.classList.add('incoming');
+  const fly = document.createElement('div');
+  fly.className = 'fly';
+  fly.innerHTML = `<span>${FACES[shown[i]]}</span>`;
+  Object.assign(fly.style, {
+    left: from.left + 'px',
+    top: from.top + 'px',
+    width: from.width + 'px',
+    height: from.height + 'px',
+    fontSize: from.width * 0.62 + 'px',
+  });
+  document.body.appendChild(fly);
+  const dx = to.left - from.left;
+  const dy = to.top - from.top;
+  const s = to.width / from.width;
+  const anim = fly.animate(
+    [{ transform: 'translate(0,0) scale(1)' }, { transform: `translate(${dx}px, ${dy}px) scale(${s})` }],
+    { duration: 300, easing: 'cubic-bezier(.3,.7,.4,1)', fill: 'forwards' },
+  );
+  let finished = false;
+  const end = () => {
+    if (finished) return;
+    finished = true;
+    fly.remove();
+    target.classList.remove('incoming');
+    done();
+  };
+  anim.onfinish = end;
+  setTimeout(end, 450); // falls die Animation hängt (z. B. Tab im Hintergrund)
+}
+
 function shake(i: number) {
   const el = tiles[i];
   el.classList.remove('shake');
@@ -395,10 +518,17 @@ function render() {
     }
     el.classList.toggle('gone', f < 0);
     el.classList.toggle('blocked', f >= 0 && !isFree(i));
-    el.classList.toggle('sel', sel === i);
-    el.classList.toggle('hint', hintPair.includes(i));
+    el.classList.toggle('hint', hint.includes(i));
   });
-  const left = faces.filter((f) => f >= 0).length;
+  slotEls.forEach((el, k) => {
+    const t = tray[k];
+    (el.firstChild as HTMLElement).textContent = t ? FACES[t.face] : '';
+    el.classList.toggle('full', !!t);
+    el.classList.remove('pop');
+    el.classList.toggle('hint', k === hintSlot);
+  });
+  trayEl.classList.toggle('warn', tray.length === TRAY_SIZE - 1);
+  const left = faces.filter((f) => f >= 0).length + tray.length;
   info.textContent = left ? `Noch ${left} Steine` : '';
   (document.getElementById('btnUndo') as HTMLButtonElement).disabled = !hist.length;
 }
@@ -407,9 +537,10 @@ document.getElementById('btnUndo')!.addEventListener('click', undo);
 document.getElementById('btnHint')!.addEventListener('click', showHint);
 document.getElementById('btnNew')!.addEventListener('click', () => askNewGame());
 new ResizeObserver(() => tiles.length && layoutTiles()).observe(board);
+new ResizeObserver(layoutTray).observe(trayEl);
 
 if (import.meta.env.DEV) {
-  (window as any).__mj = { faces: () => faces, freePairs, tap: onTap };
+  (window as any).__mj = { faces: () => faces, tray: () => tray, free: () => freeOf(faces), tap: onTap, safeTile, setFast: (v: boolean) => (fast = v), busy: () => busy };
 }
 
 if (load()) {
