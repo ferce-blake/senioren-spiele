@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Solitär</string>
+    <string name="title_activity_main">Solitär</string>
+    <string name="package_name">de.familie.solitaer</string>
+    <string name="custom_url_scheme">de.familie.solitaer</string>
+</resources>

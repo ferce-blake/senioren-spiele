@@ -1,0 +1,278 @@
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #0b5d2e;
+  font-family: Roboto, 'Segoe UI', Arial, sans-serif;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+#app {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+  box-sizing: border-box;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+
+#board {
+  position: relative;
+  flex: 1;
+  overflow: hidden;
+}
+
+/* ---------- Plätze ---------- */
+.slot {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: var(--cw);
+  height: var(--ch);
+  box-sizing: border-box;
+  border: 2px dashed rgba(255, 255, 255, 0.45);
+  border-radius: calc(var(--cw) * 0.1);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: rgba(255, 255, 255, 0.55);
+  font-size: calc(var(--cw) * 0.62);
+}
+.slot.found.red {
+  color: rgba(255, 150, 150, 0.7);
+}
+.slot.stock {
+  font-size: calc(var(--cw) * 0.8);
+  color: #fff;
+}
+
+/* ---------- Karten ---------- */
+.card {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: var(--cw);
+  height: var(--ch);
+  border-radius: calc(var(--cw) * 0.1);
+  transition: transform 0.22s ease;
+  will-change: transform;
+}
+.card.notrans {
+  transition: none;
+}
+.card .face,
+.card .back {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-sizing: border-box;
+}
+.card .face {
+  display: none;
+  background: #fff;
+  border: 1.5px solid #222;
+  color: #111;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+}
+.card.up .face {
+  display: block;
+}
+.card.up .back {
+  display: none;
+}
+.card .back {
+  background: repeating-linear-gradient(45deg, #1f4fa8 0 5px, #3a6fd0 5px 10px);
+  border: 2px solid #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+}
+.card.red .face {
+  color: #d40000;
+}
+.corner {
+  position: absolute;
+  left: 4%;
+  top: 2%;
+  display: flex;
+  align-items: baseline;
+  line-height: 1;
+  font-weight: 800;
+}
+.corner .r {
+  font-size: calc(var(--cw) * 0.46);
+}
+.corner .r.ten {
+  font-size: calc(var(--cw) * 0.4);
+  letter-spacing: -0.08em;
+}
+.corner .s {
+  font-size: calc(var(--cw) * 0.4);
+}
+.mid {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 8%;
+  text-align: center;
+  font-size: calc(var(--cw) * 0.78);
+  line-height: 1;
+}
+
+/* ---------- Tipp ---------- */
+.hint .face,
+.hint .back,
+.slot.hint {
+  box-shadow: 0 0 0 4px #ffd400, 0 0 14px 4px #ffd400;
+  animation: pulse 0.7s ease-in-out infinite alternate;
+}
+.slot.hint {
+  border-color: #ffd400;
+}
+@keyframes pulse {
+  from {
+    box-shadow: 0 0 0 3px #ffd400, 0 0 6px 2px #ffd400;
+  }
+  to {
+    box-shadow: 0 0 0 5px #ffd400, 0 0 18px 6px #ffd400;
+  }
+}
+
+/* ---------- Geht nicht ---------- */
+.card.shake .face,
+.card.shake .back {
+  animation: shake 0.35s;
+}
+@keyframes shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  25% {
+    transform: translateX(-6px);
+  }
+  75% {
+    transform: translateX(6px);
+  }
+}
+
+/* ---------- Knopfleiste ---------- */
+#bar {
+  display: flex;
+  gap: 8px;
+  padding: 8px;
+  background: #063d1d;
+}
+#bar button {
+  flex: 1;
+  min-height: 68px;
+  border: 0;
+  border-radius: 14px;
+  background: #fff7d6;
+  color: #111;
+  font-size: 20px;
+  font-weight: 700;
+  font-family: inherit;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}
+#bar button .i {
+  font-size: 26px;
+  line-height: 1;
+}
+#bar button:active {
+  background: #ffe27a;
+}
+#bar button:disabled {
+  opacity: 0.4;
+}
+
+/* ---------- Dialog ---------- */
+#dlg {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(0, 0, 0, 0.6);
+}
+#dlg.show {
+  display: flex;
+}
+#dlg .box {
+  width: 100%;
+  max-width: 420px;
+  padding: 26px 22px;
+  border-radius: 20px;
+  background: #fff;
+  color: #111;
+  text-align: center;
+  font-size: 24px;
+}
+#dlg .box p {
+  margin: 0;
+  line-height: 1.4;
+}
+#dlg .box button {
+  display: block;
+  width: 100%;
+  min-height: 66px;
+  margin-top: 16px;
+  border: 0;
+  border-radius: 14px;
+  background: #1f6f3a;
+  color: #fff;
+  font-size: 22px;
+  font-weight: 700;
+  font-family: inherit;
+}
+#dlg .box button.sec {
+  background: #e4e4e4;
+  color: #111;
+}
+
+/* ---------- Installieren ---------- */
+#install {
+  display: flex;
+  gap: 8px;
+  padding: 8px;
+  background: #063d1d;
+}
+#install[hidden] {
+  display: none;
+}
+#install .big {
+  flex: 1;
+  min-height: 60px;
+  border: 0;
+  border-radius: 14px;
+  background: #ffd400;
+  color: #111;
+  font-size: 21px;
+  font-weight: 800;
+  font-family: inherit;
+}
+#install .ios {
+  flex: 1;
+  padding: 8px 10px;
+  border-radius: 14px;
+  background: #fff7d6;
+  color: #111;
+  font-size: 19px;
+  line-height: 1.35;
+}
+#install .x {
+  width: 60px;
+  border: 0;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.2);
+  color: #fff;
+  font-size: 26px;
+}

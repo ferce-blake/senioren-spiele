@@ -1,0 +1,6 @@
+{
+  "appId": "de.familie.mahjong",
+  "appName": "Mahjong",
+  "webDir": "dist",
+  "android": { "backgroundColor": "#17603e" }
+}

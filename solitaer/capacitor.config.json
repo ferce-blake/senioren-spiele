@@ -1,0 +1,6 @@
+{
+  "appId": "de.familie.solitaer",
+  "appName": "Solitär",
+  "webDir": "dist",
+  "android": { "backgroundColor": "#0b5d2e" }
+}

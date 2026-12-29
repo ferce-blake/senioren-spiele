@@ -1,0 +1,225 @@
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: radial-gradient(ellipse at 50% 40%, #2f8a5c 0%, #17603e 55%, #0d4029 100%) fixed #17603e;
+  font-family: Roboto, 'Segoe UI', Arial, sans-serif;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+#app {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+  box-sizing: border-box;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+
+#info {
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.5);
+  padding: 10px 0 0;
+  min-height: 30px;
+  text-align: center;
+  color: #fff;
+  font-size: 22px;
+  font-weight: 700;
+}
+
+#board {
+  position: relative;
+  flex: 1;
+  overflow: hidden;
+}
+
+/* ---------- Steine ---------- */
+.tile {
+  position: absolute;
+  width: calc(var(--tw) - var(--gap));
+  height: calc(var(--th) - var(--gap));
+  box-sizing: border-box;
+  border: 1.5px solid #c9d3cc;
+  border-radius: calc(var(--tw) * 0.13);
+  background: linear-gradient(170deg, #ffffff 0%, #f6f7f2 60%, #e6e9e1 100%);
+  /* Steindicke wie bei echten Steinen: helle Kante, dann grüne Unterseite */
+  box-shadow:
+    0 calc(var(--d) * 0.45) 0 #dfe5dd,
+    0 var(--d) 0 #2f8f74,
+    0 calc(var(--d) * 1.25) 0 #1b5e4b,
+    1px calc(var(--d) * 1.25 + 4px) 8px rgba(0, 0, 0, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: calc(var(--tw) * 0.62);
+  line-height: 1;
+  transition:
+    opacity 0.3s,
+    transform 0.3s,
+    filter 0.2s;
+}
+.tile span {
+  pointer-events: none;
+}
+.tile.blocked {
+  filter: brightness(0.84) saturate(0.8);
+}
+.tile.sel {
+  background: #ffe066;
+  border: 4px solid #e8590c;
+  transform: translateY(-4px);
+}
+.tile.hint {
+  animation: pulse 0.7s ease-in-out infinite alternate;
+}
+@keyframes pulse {
+  from {
+    background: #fffef6;
+  }
+  to {
+    background: #9cf0a0;
+    border-color: #087f23;
+  }
+}
+.tile.gone {
+  opacity: 0;
+  transform: scale(0.5);
+  pointer-events: none;
+}
+.tile.shake {
+  animation: shake 0.35s;
+}
+@keyframes shake {
+  0%,
+  100% {
+    translate: 0;
+  }
+  25% {
+    translate: -6px;
+  }
+  75% {
+    translate: 6px;
+  }
+}
+
+/* ---------- Knopfleiste ---------- */
+#bar {
+  display: flex;
+  gap: 8px;
+  padding: 8px;
+  background: #0b3a25;
+}
+#bar button {
+  flex: 1;
+  min-height: 68px;
+  border: 0;
+  border-radius: 14px;
+  background: #fff7d6;
+  color: #111;
+  font-size: 20px;
+  font-weight: 700;
+  font-family: inherit;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}
+#bar button .i {
+  font-size: 26px;
+  line-height: 1;
+}
+#bar button:active {
+  background: #ffe27a;
+}
+#bar button:disabled {
+  opacity: 0.4;
+}
+
+/* ---------- Dialog ---------- */
+#dlg {
+  position: fixed;
+  inset: 0;
+  z-index: 99999;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(0, 0, 0, 0.6);
+}
+#dlg.show {
+  display: flex;
+}
+#dlg .box {
+  width: 100%;
+  max-width: 420px;
+  padding: 26px 22px;
+  border-radius: 20px;
+  background: #fff;
+  color: #111;
+  text-align: center;
+  font-size: 24px;
+}
+#dlg .box p {
+  margin: 0;
+  line-height: 1.4;
+}
+#dlg .box button {
+  display: block;
+  width: 100%;
+  min-height: 66px;
+  margin-top: 14px;
+  border: 0;
+  border-radius: 14px;
+  background: #0f6b78;
+  color: #fff;
+  font-size: 22px;
+  font-weight: 700;
+  font-family: inherit;
+}
+#dlg .box button.sec {
+  background: #e4e4e4;
+  color: #111;
+}
+
+/* ---------- Installieren ---------- */
+#install {
+  display: flex;
+  gap: 8px;
+  padding: 8px;
+  background: #0b3a25;
+}
+#install[hidden] {
+  display: none;
+}
+#install .big {
+  flex: 1;
+  min-height: 60px;
+  border: 0;
+  border-radius: 14px;
+  background: #ffd400;
+  color: #111;
+  font-size: 21px;
+  font-weight: 800;
+  font-family: inherit;
+}
+#install .ios {
+  flex: 1;
+  padding: 8px 10px;
+  border-radius: 14px;
+  background: #fff7d6;
+  color: #111;
+  font-size: 19px;
+  line-height: 1.35;
+}
+#install .x {
+  width: 60px;
+  border: 0;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.2);
+  color: #fff;
+  font-size: 26px;
+}
