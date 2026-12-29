@@ -1,5 +1,6 @@
 import './style.css';
 import { setupPwa } from './pwa';
+import { faceSVG } from './facecards';
 import { solve, canStack, apply, clone, key, type S, type Move } from './solver';
 
 // ---------- Karten ----------
@@ -408,9 +409,14 @@ for (let id = 0; id < 52; id++) {
   const el = document.createElement('div');
   el.className = 'card' + (isRed(id) ? ' red' : '');
   const r = RANKS[rankOf(id)];
+  // Bube, Dame, König bekommen ein Bild, alle anderen das große Farbzeichen
+  const middle =
+    rankOf(id) > 10
+      ? `<div class="pic">${faceSVG(rankOf(id), suitOf(id))}</div>`
+      : `<div class="mid">${SUITS[suitOf(id)]}</div>`;
   el.innerHTML =
     `<div class="face"><div class="corner"><span class="r${r === '10' ? ' ten' : ''}">${r}</span>` +
-    `<span class="s">${SUITS[suitOf(id)]}</span></div><div class="mid">${SUITS[suitOf(id)]}</div></div>` +
+    `<span class="s">${SUITS[suitOf(id)]}</span></div>${middle}</div>` +
     `<div class="back"></div>`;
   el.addEventListener('click', () => onTapCard(id));
   el.addEventListener('animationend', () => el.classList.remove('shake'));
@@ -449,16 +455,18 @@ function place(el: HTMLElement, x: number, y: number) {
 
 function render(instant = false) {
   const { ch, topY, tabY, H, g } = geo;
-  place(stockSlot, colX(0), topY);
-  place(wasteSlot, colX(1), topY);
-  foundSlots.forEach((s, i) => place(s, colX(3 + i), topY));
+  // Oben: Ablagen für Ass bis König links, aufgedeckte Karte und Stapel rechts
+  const STOCK = 6, WASTE = 5, FOUND0 = 0;
+  place(stockSlot, colX(STOCK), topY);
+  place(wasteSlot, colX(WASTE), topY);
+  foundSlots.forEach((s, i) => place(s, colX(FOUND0 + i), topY));
   tabSlots.forEach((s, i) => place(s, colX(i), tabY));
   stockSlot.innerHTML = st.stock.length ? '' : st.waste.length ? '↻' : '';
 
   const pos: { x: number; y: number; z: number; up: boolean }[] = [];
-  st.stock.forEach((c, k) => (pos[c.id] = { x: colX(0), y: topY, z: k, up: false }));
-  st.waste.forEach((c, k) => (pos[c.id] = { x: colX(1), y: topY, z: k, up: true }));
-  st.found.forEach((f, i) => f.forEach((c, k) => (pos[c.id] = { x: colX(3 + i), y: topY, z: k, up: true })));
+  st.stock.forEach((c, k) => (pos[c.id] = { x: colX(STOCK), y: topY, z: k, up: false }));
+  st.waste.forEach((c, k) => (pos[c.id] = { x: colX(WASTE), y: topY, z: k, up: true }));
+  st.found.forEach((f, i) => f.forEach((c, k) => (pos[c.id] = { x: colX(FOUND0 + i), y: topY, z: k, up: true })));
 
   const avail = H - tabY - g;
   const upOff = ch * 0.36;
