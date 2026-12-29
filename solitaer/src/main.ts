@@ -431,7 +431,7 @@ function shake(id: number) {
   el.classList.add('shake');
 }
 
-let geo = { cw: 0, ch: 0, g: 0, x0: 0, topY: 0, tabY: 0, H: 0 };
+let geo = { cw: 0, ch: 0, g: 0, x0: 0, topY: 0, tabY: 0, H: 0, tcw: 0, tch: 0, tx0: 0, tgap: 0 };
 function layout() {
   const W = board.clientWidth;
   const H = board.clientHeight;
@@ -443,11 +443,24 @@ function layout() {
     cw = ch / 1.4;
   }
   const x0 = (W - (cw * 7 + g * 6)) / 2;
-  geo = { cw, ch, g, x0, topY: g, tabY: g + ch + g * 2.5, H };
+  // Obere Reihe: nur 6 Plätze (4 Ablagen, aufgedeckte Karte, Stapel), daher
+  // breitere Karten über die volle Breite; kleine Extra-Lücke vor der Ablage rechts
+  const tgap = g * 1.5;
+  let tcw = (cw * 7 + g * 6 - 5 * g - tgap) / 6;
+  let tch = tcw * 1.4;
+  if (tch > H * 0.3) {
+    tch = H * 0.3;
+    tcw = tch / 1.4;
+  }
+  const tx0 = (W - (tcw * 6 + g * 5 + tgap)) / 2;
+  geo = { cw, ch, g, x0, topY: g, tabY: g + tch + g * 2.5, H, tcw, tch, tx0, tgap };
   board.style.setProperty('--cw', cw + 'px');
   board.style.setProperty('--ch', ch + 'px');
+  board.style.setProperty('--tcw', tcw + 'px');
+  board.style.setProperty('--tch', tch + 'px');
 }
 const colX = (i: number) => geo.x0 + i * (geo.cw + geo.g);
+const topX = (i: number) => geo.tx0 + i * (geo.tcw + geo.g) + (i >= 4 ? geo.tgap : 0);
 
 function place(el: HTMLElement, x: number, y: number) {
   el.style.transform = `translate(${x}px, ${y}px)`;
@@ -456,17 +469,17 @@ function place(el: HTMLElement, x: number, y: number) {
 function render(instant = false) {
   const { ch, topY, tabY, H, g } = geo;
   // Oben: Ablagen für Ass bis König links, aufgedeckte Karte und Stapel rechts
-  const STOCK = 6, WASTE = 5, FOUND0 = 0;
-  place(stockSlot, colX(STOCK), topY);
-  place(wasteSlot, colX(WASTE), topY);
-  foundSlots.forEach((s, i) => place(s, colX(FOUND0 + i), topY));
+  const STOCK = 5, WASTE = 4, FOUND0 = 0;
+  place(stockSlot, topX(STOCK), topY);
+  place(wasteSlot, topX(WASTE), topY);
+  foundSlots.forEach((s, i) => place(s, topX(FOUND0 + i), topY));
   tabSlots.forEach((s, i) => place(s, colX(i), tabY));
   stockSlot.innerHTML = st.stock.length ? '' : st.waste.length ? '↻' : '';
 
-  const pos: { x: number; y: number; z: number; up: boolean }[] = [];
-  st.stock.forEach((c, k) => (pos[c.id] = { x: colX(STOCK), y: topY, z: k, up: false }));
-  st.waste.forEach((c, k) => (pos[c.id] = { x: colX(WASTE), y: topY, z: k, up: true }));
-  st.found.forEach((f, i) => f.forEach((c, k) => (pos[c.id] = { x: colX(FOUND0 + i), y: topY, z: k, up: true })));
+  const pos: { x: number; y: number; z: number; up: boolean; big?: boolean }[] = [];
+  st.stock.forEach((c, k) => (pos[c.id] = { x: topX(STOCK), y: topY, z: k, up: false, big: true }));
+  st.waste.forEach((c, k) => (pos[c.id] = { x: topX(WASTE), y: topY, z: k, up: true, big: true }));
+  st.found.forEach((f, i) => f.forEach((c, k) => (pos[c.id] = { x: topX(FOUND0 + i), y: topY, z: k, up: true, big: true })));
 
   const avail = H - tabY - g;
   const upOff = ch * 0.36;
@@ -488,6 +501,7 @@ function render(instant = false) {
     const p = pos[id];
     const key = `${Math.round(p.x)},${Math.round(p.y)}`;
     el.classList.toggle('up', p.up);
+    el.classList.toggle('big', !!p.big);
     el.classList.toggle('notrans', instant);
     if (lastPos[id] !== key && !instant) {
       // bewegte Karten fliegen über den anderen
